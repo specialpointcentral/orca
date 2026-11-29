@@ -14,6 +14,7 @@ import {
 import { projectTerminalVisibleLines } from '../../../daemon/emulation/terminal-screen-projection'
 import { visibleNonBlankTerminalLines } from './tail/terminal-tail-read'
 import type { RuledScreen } from '../wait/screen-input-veto'
+import type { TerminalCursorContext } from '../../../../shared/terminal/input/terminal-composer-draft'
 import { readScreenClearingBlockedTail } from '../wait/blocked-tail-screen-clear'
 import { TUI_IDLE_QUIESCENCE_MS } from '../wait/terminal-idle-policy'
 import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
@@ -229,6 +230,17 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeW
   protected readCaughtUpRuledScreen(ptyId: string): RuledScreen | null {
     return this.headlessTerminals.get(ptyId)?.outputSequence === this.getPtyOutputSequence(ptyId)
       ? this.readRuledScreen(ptyId)
+      : null
+  }
+
+  /** The cursor rows as the TUI painted them, once the whole screen model has applied every PTY
+   *  chunk; null while it lags, without a whole model, or on a grid reflowed off the painted one. */
+  readCaughtUpCursorLineContext(ptyId: string): TerminalCursorContext | null {
+    const state = this.readWholeScreenModel(ptyId)
+    return state &&
+      state.unrepaintedReflowGrid === undefined &&
+      state.outputSequence === this.getPtyOutputSequence(ptyId)
+      ? state.emulator.getCursorLineContext()
       : null
   }
 

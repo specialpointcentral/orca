@@ -19,6 +19,8 @@ import {
 } from '../../../../shared/agent-status/title/agent-title-status'
 import { shouldModelAnswerHiddenPtyQueries } from './terminal-model-query-authority'
 import { advancePartialEscapeTail } from '../../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
+import { addListenerToMap } from '../layout/terminal-listener-map'
+import { notifyRuntimeListeners } from '../../events/runtime-listener-delivery'
 
 export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends OrcaRuntimeWithSerializeMainTerminalBuffer {
   protected abstract getOrCreateHeadlessTerminal(ptyId: string): RuntimeHeadlessTerminal
@@ -48,6 +50,37 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends Or
         false
       )
   })
+
+  private readonly screenSeedListeners = new Map<string, Set<() => void>>()
+
+  /** Hears each restore of this PTY's screen model settle, seeded or not, which no output announces. */
+  subscribeToScreenSeeded(ptyId: string, listener: () => void): () => void {
+    return addListenerToMap(this.screenSeedListeners, ptyId, listener)
+  }
+
+  override seedHeadlessTerminal(
+    ...args: Parameters<OrcaRuntimeWithSerializeMainTerminalBuffer['seedHeadlessTerminal']>
+  ): void {
+    const [ptyId] = args
+    const fresh = !this.headlessTerminals.has(ptyId)
+    super.seedHeadlessTerminal(...args)
+    if (fresh) {
+      this.notifyScreenSeeded(ptyId)
+    }
+  }
+
+  /** Settles once this PTY's screen model has applied what is queued for it now. */
+  async whenScreenModelApplied(ptyId: string): Promise<void> {
+    await this.headlessTerminals.get(ptyId)?.writeChain
+  }
+
+  /** Once the model has applied what is queued now: the seed and any live output held behind it. */
+  protected notifyScreenSeeded(ptyId: string): void {
+    void this.headlessTerminals.get(ptyId)?.writeChain.then(() => {
+      const listeners = this.screenSeedListeners.get(ptyId) ?? []
+      notifyRuntimeListeners(listeners, (listener) => listener(), 'screen-seeded')
+    })
+  }
 
   /** Claims a startup-dialog card choice while the screen still reads as that card; a moved highlight, a new dialog or an earlier claim on this screen fails. */
   claimStartupDialogChoice(ptyId: string, prompt: string): boolean {
@@ -150,6 +183,8 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends Or
       } finally {
         if (this.headlessTerminals.get(ptyId) === state) {
           this.headlessHydrationState.set(ptyId, 'done')
+          // Seeded or not, the live bytes queued behind it may have drawn what no new output announces.
+          this.notifyScreenSeeded(ptyId)
         }
       }
     })
