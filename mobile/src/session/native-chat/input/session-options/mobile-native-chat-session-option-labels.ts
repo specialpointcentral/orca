@@ -7,6 +7,8 @@ import {
   nativeChatSessionChoiceLabel,
   selectedNativeChatChoice
 } from '../../../../../../src/shared/native-chat/input/session-options/native-chat-session-option-labels'
+import { speedButtonTiers } from '../../../../../../src/shared/native-chat/input/session-options/native-chat-session-speed-tiers'
+import { isFastServiceTier } from '../../../../../../src/shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
 import { mobileNativeChatSessionOptionSay } from './native-chat-session-option-copy'
 import { isAgentChatPermissionMode } from '../../../../../../src/shared/agent-launch/permissions/agent-chat-permission-mode'
 import { agentPermissionSettingsSourceName } from '../../../../../../src/shared/agent-launch/permissions/agent-permission-settings-source'
@@ -30,6 +32,31 @@ export function mobileModelPillName(
   return name && (value === name || value?.endsWith(`:${name}`) || value?.endsWith(`/${name}`))
     ? name
     : label
+}
+
+export type MobileModelPillSpeed = 'fast' | 'ultrafast'
+
+export function mobileModelPillSpeed(
+  options: readonly SessionOptionDescriptor[]
+): MobileModelPillSpeed | undefined {
+  const speed =
+    options.find((option) => option.id === 'serviceTier') ??
+    options.find((option) => option.id === 'fastMode')
+  if (!speed || speed.valueSource === 'unknown') {
+    return undefined
+  }
+  const { kind } = speed
+  if (kind.type === 'boolean') {
+    return kind.currentValue ? 'fast' : undefined
+  }
+  const tier = speedButtonTiers(speed)?.tiers.find((choice) => choice.value === kind.currentValue)
+  if (!tier) {
+    return undefined
+  }
+  if (tier.value.toLowerCase() === 'ultrafast' || tier.label.toLowerCase() === 'ultrafast') {
+    return 'ultrafast'
+  }
+  return isFastServiceTier(tier) ? 'fast' : undefined
 }
 
 /** The value a drill-in row shows beside its label; desktop lists the choices in place instead. */

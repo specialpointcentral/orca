@@ -30,6 +30,8 @@ import type { MobileStructuredHarnessSwitch } from '../../agent-session/mobile-s
 import { mobileNativeChatSessionOptionSay } from './native-chat-session-option-copy'
 import {
   mobileModelPillName,
+  mobileModelPillSpeed,
+  type MobileModelPillSpeed,
   mobileSessionOptionSummaryValue
 } from './mobile-native-chat-session-option-labels'
 import {
@@ -118,7 +120,7 @@ export function resolvePickerPillCopy(
   permissionReported: string | undefined,
   say: NativeChatSessionOptionSay,
   t: Translate
-): { primary: string; accessibleName: string } {
+): { primary: string; speed: MobileModelPillSpeed | undefined; accessibleName: string } {
   const {
     switchingTarget,
     pendingSwitch,
@@ -128,6 +130,7 @@ export function resolvePickerPillCopy(
     permission,
     liveOptions
   } = v
+  const speed = v.model && v.selectedAgent === 'codex' ? mobileModelPillSpeed(v.options) : undefined
   if (switchingTarget && pendingSwitch) {
     const agent = mobileTuiAgentLabel(pendingSwitch.agent)
     const primary =
@@ -149,9 +152,17 @@ export function resolvePickerPillCopy(
           })
     return {
       primary: mobileModelPillName(targetModel, primary),
-      accessibleName: permissionColor
-        ? `${baseLabel}, ${permissionDeferred ?? permissionReported ?? t('components.native-chat.composer.permissionFullAccess', 'Full access')}`
-        : baseLabel
+      speed,
+      accessibleName: [
+        baseLabel,
+        speed && nativeChatOptionValuesLabel(v.options, say),
+        permissionColor &&
+          (permissionDeferred ??
+            permissionReported ??
+            t('components.native-chat.composer.permissionFullAccess', 'Full access'))
+      ]
+        .filter(Boolean)
+        .join(', ')
     }
   }
   const primary = liveModel
@@ -169,6 +180,7 @@ export function resolvePickerPillCopy(
     .join(' ')
   return {
     primary: mobileModelPillName(liveModel, primary),
+    speed,
     accessibleName: liveModel
       ? permissionColor && !modelPermission
         ? t('chat.sessionOptionPickers.modelFullAccessLabel', 'Model, {{value}}, full access', {
