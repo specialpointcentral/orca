@@ -42,15 +42,18 @@ export function launchPlaceDecided(): boolean {
   return decided
 }
 
-export function decideLaunchPlace(restored: LaunchPlace | null): void {
+export function decideLaunchPlace(
+  restored: LaunchPlace | null,
+  homeTab = restored?.tab ?? null
+): void {
   if (decided) {
     return
   }
   decided = true
   markLaunchReopened(restored?.href != null)
-  tab = restored?.tab ?? tab
+  tab = homeTab ?? tab
   attempts = restored?.attempts ?? 0
-  resolveDecision(restored?.tab ?? null)
+  resolveDecision(homeTab)
 }
 
 /** Holds the splash until the last place is open under it, so Feed never flashes first. */

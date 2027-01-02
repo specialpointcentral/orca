@@ -18,6 +18,7 @@ import { StatusBar } from 'expo-status-bar'
 import * as SplashScreen from 'expo-splash-screen'
 import * as Notifications from 'expo-notifications'
 import { liftLaunchCover } from '../modules/orca-mobile-web-shell/src/spare-document'
+import { OrcaHomeShortcuts } from '../modules/orca-home-shortcuts/src'
 import { APPEARANCE_STORAGE_KEY, startMobileAppearance } from '../src/theme/mobile-appearance'
 import { themedStyleSheet, useThemedStyles } from '../src/theme/themed-styles'
 import { useMobileColorScheme, useMobileColors } from '../src/theme/use-mobile-color-scheme'
@@ -60,7 +61,7 @@ import { multiGetAsyncStorage } from '../src/storage/async-storage-batch'
 import { FEED_PREVIEW_LAYOUT_KEY, seedFeedPreviewLayout } from '../src/home/feed-preview-layout'
 import { HOME_BOT_PINS_KEY, seedHomeBotPins } from '../src/home/bots/home-bot-pins'
 import { HOME_TAB_ORDER_KEY, seedHomeTabOrder } from '../src/home/tabs/home-tab-order'
-import { subscribeMobileUiLanguage } from '../src/i18n/mobile-i18n'
+import { subscribeMobileUiLanguage, translate } from '../src/i18n/mobile-i18n'
 import { startDeviceStore } from '../src/device-store/device-store'
 import { publishContainedFaultReporter } from '../src/diagnostics/contained-fault'
 import { startJsStallWatch } from '../src/diagnostics/js-stall-watch'
@@ -113,9 +114,16 @@ startHomeLaunch(bootPreferences.then(([, , , , , , page = null]) => page))
 
 // Create orca-desktop channel at boot: background FCM can arrive before socket subscription, and Android drops unknown-channel pushes.
 void ensureDesktopNotificationChannel().catch(() => {})
-// Channel names show in Android settings; rename them in the active language.
+// The initial language and later changes both update labels outside the app.
 subscribeMobileUiLanguage(() => {
   void ensureDesktopNotificationChannel().catch(() => {})
+  if (!isRetiredGithubAndroidApp) {
+    void OrcaHomeShortcuts?.publish({
+      activity: translate('home.tabs.activity', 'Activity'),
+      agents: translate('home.tabs.sessions', 'Threads'),
+      bots: translate('home.tabs.bots', 'Bots')
+    }).catch(() => {})
+  }
 })
 void registerPushDismissalTask().catch(() => {})
 

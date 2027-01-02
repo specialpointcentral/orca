@@ -4,10 +4,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import * as Linking from 'expo-linking'
 import * as Notifications from 'expo-notifications'
 import { useNavigationContainerRef, useRouter } from 'expo-router'
+import { OrcaHomeShortcuts } from '../../../modules/orca-home-shortcuts/src'
 import { isSignInReturn } from '../../account/sign-in-page'
 import { isConnectorReturnLink } from '../../bots/connectors/connector-return-link'
 import { loadStoredHostProfiles, withoutOtherSignIns } from '../../host-catalog/host-metadata-store'
 import { useOpenHostStackRoute } from '../use-open-host-stack-route'
+import { useOpenHomeTab } from '../home-tab-request'
 import {
   isAtHome,
   launchPlaceToRestore,
@@ -74,6 +76,22 @@ export function LaunchPlaceRestore({ stored }: { stored: Promise<string | null> 
   const container = useNavigationContainerRef()
   const router = useRouter()
   const openHostStackRoute = useOpenHostStackRoute(true, true)
+  const openHomeTab = useOpenHomeTab()
+
+  const followShortcut = useEffectEvent(async () => {
+    const tab = await OrcaHomeShortcuts?.takeShortcut().catch(() => null)
+    if (!tab) {
+      return false
+    }
+    // A cold Home can start on the requested tab, including a cached page from an older desktop.
+    const startAtHome =
+      !launchPlaceDecided() && (!container.isReady() || isAtHome(container.getRootState()))
+    decideLaunchPlace(null, tab)
+    if (!startAtHome) {
+      openHomeTab(tab)
+    }
+    return true
+  })
 
   const reopen = useEffectEvent(({ href, stack }: LaunchPlace) => {
     if (href === null) {
@@ -102,11 +120,15 @@ export function LaunchPlaceRestore({ stored }: { stored: Promise<string | null> 
       const byNotification = openedByNotification()
       await whenForeground()
       setTimeout(() => decideLaunchPlace(null), RESTORE_DEADLINE_MS)
-      const [raw, url, hosts] = await Promise.all([
+      const [raw, url, hosts, byShortcut] = await Promise.all([
         stored,
         Linking.getInitialURL(),
-        loadStoredHostProfiles().then((all) => withoutOtherSignIns(all ?? []))
+        loadStoredHostProfiles().then((all) => withoutOtherSignIns(all ?? [])),
+        followShortcut()
       ])
+      if (byShortcut) {
+        return
+      }
       const place = launchPlaceToRestore({
         place: readLaunchPlace(raw),
         now: Date.now(),
@@ -130,10 +152,12 @@ export function LaunchPlaceRestore({ stored }: { stored: Promise<string | null> 
       setTimeout(settleLaunchPlace, SETTLE_MS)
     }
 
+    const shortcut = OrcaHomeShortcuts?.addListener('onShortcut', () => void followShortcut())
     if (!started) {
       started = true
       void restore().catch(() => decideLaunchPlace(null))
     }
+    return () => shortcut?.remove()
   }, [container, stored])
 
   // oxlint-disable-next-line react-doctor/effect-needs-cleanup -- addListener returns its own unsubscribe, which is this effect's cleanup.
